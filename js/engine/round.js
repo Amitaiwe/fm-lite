@@ -25,7 +25,7 @@ export function needsTransferWindow(state) {
 }
 
 export function openTransferWindow(state, allPlayers, rng) {
-  const players = generateTransferWindowPlayers(allPlayers, rng);
+  const players = generateTransferWindowPlayers(allPlayers, rng, state.squad);
   // purchasedPositions עוקב אחרי אילו עמדות כבר הוחלפו בחלון הזה - מוגבלות
   // לרכישה אחת לעמדה בכל חלון (ראו transferMarket.js), כדי שלא יהיה אפשר
   // "לשנמך" את אותה עמדה כמה פעמים ברצף ולהרוויח קיזוז על כל החלפה.

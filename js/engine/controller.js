@@ -3,7 +3,7 @@
 
 import { createNewGame } from "./newGame.js";
 import { playNextRound as advanceRound, closeTransferWindow as closeWindow } from "./round.js";
-import { executeTransfer } from "./transferMarket.js";
+import { executeTransfer, refreshTransferWindowPlayers } from "./transferMarket.js";
 import { resolveEventChoice } from "./events.js";
 import { saveGame, loadGame, clearSavedGame, hasSavedGame } from "./save.js";
 import { defaultRng } from "./rng.js";
@@ -35,6 +35,11 @@ function migrateLoadedState(state, allPlayers, rng) {
     s = { ...s, teamRosters: assignSeasonRosters(teamIds, s.teamId, s.squad, allPlayers, rng) };
   }
   if (!s.playerStats) s = { ...s, playerStats: {} };
+  // חלון העברות שנפתח לפני תיקון ה"שחקן שכבר בסגל" (או שנשמר איתו) -
+  // מחליפים רק את ההצעות הבעייתיות, שאר ההצעות נשארות.
+  if (s.transferWindow) {
+    s = { ...s, transferWindow: refreshTransferWindowPlayers(s.transferWindow, allPlayers, rng, s.squad) };
+  }
   return s;
 }
 

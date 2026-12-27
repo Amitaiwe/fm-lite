@@ -3,13 +3,52 @@
 
 import { SETTINGS } from "../data/settings.js";
 import { pickRandomN } from "./rng.js";
-import { findById } from "./playersRepo.js";
+import { findById, excludeIds } from "./playersRepo.js";
 import { getSlotByPosition, setPlayerInPosition } from "./squad.js";
 import { ledgerBudgetChange, canAfford } from "./economy.js";
 
-/** מגריל 7 שחקנים אקראיים מהמאגר (ללא תלות בסגל הנוכחי). */
-export function generateTransferWindowPlayers(allPlayers, rng) {
-  return pickRandomN(rng, allPlayers, SETTINGS.TRANSFER_WINDOW_PLAYER_COUNT).map((p) => p.id);
+/** מזהי השחקנים שנמצאים כרגע בסגל - הם לא יוצעו בשוק ההעברות. */
+export function squadPlayerIds(squad) {
+  return (squad || []).map((slot) => slot.playerId);
+}
+
+/**
+ * מגריל 7 שחקנים אקראיים מהמאגר, בלי שחקנים שכבר בסגל המשתמש.
+ * הצעה לשחקן שכבר יש לו היא חסרת משמעות (הכפתור רק מושבת ב"כבר בסגל"),
+ * ולכן הוא מוחרג מראש מההגרלה.
+ */
+export function generateTransferWindowPlayers(allPlayers, rng, squad = []) {
+  const pool = excludeIds(allPlayers, squadPlayerIds(squad));
+  return pickRandomN(rng, pool, SETTINGS.TRANSFER_WINDOW_PLAYER_COUNT).map((p) => p.id);
+}
+
+/**
+ * מתקן חלון העברות פתוח שכבר מכיל שחקן מהסגל (למשל חלון שנפתח לפני
+ * התיקון ונשמר במכשיר): כל הצעה כזו מוחלפת בשחקן אקראי אחר, מאותה עמדה
+ * אם אפשר, שאינו בסגל ואינו כבר בחלון. שאר ההצעות נשארות במקומן.
+ * אם אין מה לתקן, מוחזר החלון המקורי כמו שהוא.
+ */
+export function refreshTransferWindowPlayers(transferWindow, allPlayers, rng, squad = []) {
+  if (!transferWindow || !Array.isArray(transferWindow.players)) return transferWindow;
+  const owned = new Set(squadPlayerIds(squad));
+  const taken = new Set(transferWindow.players.filter((id) => !owned.has(id)));
+  let changed = false;
+  const players = transferWindow.players.map((id) => {
+    if (!owned.has(id)) return id;
+    changed = true;
+    const current = findById(allPlayers, id);
+    const position = current ? current.position : null;
+    let pool = excludeIds(allPlayers, [...owned, ...taken]);
+    if (position) {
+      const samePosition = pool.filter((p) => p.position === position);
+      if (samePosition.length > 0) pool = samePosition;
+    }
+    const replacement = pickRandomN(rng, pool, 1)[0];
+    if (!replacement) return id; // אין שחקן חלופי פנוי - משאירים את ההצעה כמו שהיא
+    taken.add(replacement.id);
+    return replacement.id;
+  });
+  return changed ? { ...transferWindow, players } : transferWindow;
 }
 
 /**
