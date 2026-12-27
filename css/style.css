@@ -1344,9 +1344,12 @@ table.league-table tr.champion-row td.team-cell::before {
   filter: drop-shadow(0 0 1.5px rgba(255, 255, 255, 0.75));
 }
 
-/* סיכום כובשים מתחת לתוצאה - חצי רוחב, בצד הקבוצה של המשתמש (ימין ב-RTL) */
+/* סיכום כובשים מתחת לתוצאה - בצד הקבוצה של המשתמש (ימין ב-RTL).
+   הרוחב נגזר מהתוכן (עד רוחב הכרטיס): מחזור עם שמות קצרים נשאר בלוק צר
+   כמו קודם, ושם שחקן ארוך מקבל את המקום שהוא צריך במקום להיחתך ב-"...". */
 .match-scorers {
-  width: 50%;
+  width: max-content;
+  max-width: 100%;
   margin: 16px 0 0;
   padding-top: 12px;
   border-top: 1px solid var(--border);
@@ -1370,7 +1373,9 @@ table.league-table tr.champion-row td.team-cell::before {
   padding: 3px 0;
   border-bottom: 1px dashed var(--border);
 }
-.scorer-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* השם מוצג במלואו - בלי ellipsis. אם השם ארוך מרוחב הכרטיס (רק במסך
+   צר מאוד) הוא נשבר לשורה שנייה ולא נחתך. */
+.scorer-name { flex: 1; min-width: 0; overflow-wrap: break-word; }
 .scorer-min { font-variant-numeric: tabular-nums; opacity: 0.75; font-size: 0.8rem; }
 
 /* === הריבוע המרכזי + כפתור "שחק מחזור הבא" הקבוע ===
