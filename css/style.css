@@ -439,7 +439,7 @@ p {
   width: 100%;
   max-width: 120px;
   margin: 0 auto;
-  padding: 8px 4px 18px;
+  padding: 8px 4px 26px;
 }
 
 .fut-card-md {
@@ -1416,4 +1416,218 @@ table.league-table tr.champion-row td.team-cell::before {
 
 .play-bar-fixed .btn {
   max-width: 528px;
+}
+
+/* תמונות שחקנים (img/players/): מסגרת עגולה עם טבעת זהב, וגיבוי אווטאר
+   עם ראשי תיבות באותו גודל - כך הכרטיס לא זז בין שחקן עם תמונה למי שאין. */
+.player-photo-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  vertical-align: middle;
+  background: radial-gradient(circle at 50% 30%, rgba(110, 190, 255, 0.28), rgba(5, 18, 32, 0.92));
+  box-shadow: 0 0 0 2px rgba(240, 193, 75, 0.55), 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+.player-photo {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 18%;
+  border-radius: 50%;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.player-photo-fallback {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* בתוך כרטיס FUT התמונה ממלאת את החצי העליון של הכרטיס: פס תמונה לרוחב
+   הכרטיס (נמתח לקצוות שלו ומתחת לשוליים), ומתחתיו שורת הקרדיט הקטנה. */
+.player-photo-wrap.fut-photo {
+  display: flex;
+  width: calc(100% + 8px) !important;
+  height: auto !important;
+  aspect-ratio: 1 / 0.92;
+  margin: -8px -4px 3px;
+  border-radius: 8px 8px 6px 6px;
+  box-shadow: none;
+}
+
+.fut-card-md .player-photo-wrap.fut-photo {
+  width: calc(100% + 16px) !important;
+  margin: -14px -8px 4px;
+  border-radius: 10px 10px 8px 8px;
+}
+
+.fut-card-lg .player-photo-wrap.fut-photo {
+  width: calc(100% + 24px) !important;
+  margin: -22px -12px 4px;
+  border-radius: 12px 12px 10px 10px;
+}
+
+.fut-photo .player-photo {
+  border-radius: inherit;
+}
+
+/* בלי תמונה: לא "בלוק צבע" שממלא את כל הפס, אלא אווטאר עגול עם ראשי
+   התיבות במרכז הפס, על רקע כהה ושקט - ברור שזה מקום לתמונה. */
+.fut-photo {
+  background: linear-gradient(160deg, rgba(26, 69, 115, 0.5) 0%, rgba(7, 22, 38, 0.92) 100%);
+}
+
+.fut-photo .player-photo-fallback {
+  width: 56% !important;
+  height: 56% !important;
+  aspect-ratio: 1 / 1;
+  margin: auto;
+  border-radius: 50%;
+}
+
+/* שורות כובשים/מבשלים - תמונה קטנה לפני השם */
+.player-photo-wrap.scorer-photo {
+  margin-inline-end: 6px;
+}
+
+/* קרדיט התמונה מתחת לתמונה עצמה - הרישיון החופשי בקומונס מחייב לציין
+   את הצלם ואת שם הרישיון. שורה אחת קטנה ואפורה, עם ellipsis אם היא ארוכה. */
+.fut-photo-block {
+  text-align: center;
+  margin: 0 0 4px;
+}
+
+.player-credit {
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  gap: 2px;
+  max-width: 100%;
+  margin: 0 auto;
+  font-size: 6px;
+  line-height: 1.15;
+  color: rgba(255, 255, 255, 0.44);
+  direction: rtl;
+}
+
+.player-credit .pc-label,
+.player-credit .pc-lic {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  unicode-bidi: isolate;
+}
+
+/* שם הצלם יכול להתקצר עם …, שם הרישיון לא - הוא החלק המשפטי */
+.player-credit .pc-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  unicode-bidi: isolate;
+}
+
+.player-credit-md {
+  font-size: 6.5px;
+}
+
+.player-credit-lg {
+  font-size: 7px;
+  color: rgba(255, 255, 255, 0.54);
+}
+
+/* --- מסך "קרדיטים לתמונות" (מתפריט ההגדרות) --- */
+.btn-back {
+  width: auto;
+  padding: 7px 15px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text);
+  border: 1px solid var(--border);
+  box-shadow: none;
+}
+
+.btn-back:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: none;
+}
+
+.credit-card {
+  padding: 14px;
+}
+
+.credit-intro {
+  font-size: 0.82rem;
+  line-height: 1.55;
+  margin: 0 0 10px;
+}
+
+.credit-licenses {
+  font-size: 0.72rem;
+  line-height: 1.5;
+  margin: -4px 0 12px;
+  color: rgba(255, 255, 255, 0.42);
+  text-align: start;
+}
+
+.credit-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.credit-row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.credit-row:last-child {
+  border-bottom: none;
+}
+
+.credit-photo {
+  grid-row: 1 / span 2;
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+.credit-player {
+  font-size: 0.88rem;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.credit-meta {
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: rgba(255, 255, 255, 0.55);
+  overflow-wrap: anywhere;
+}
+
+.credit-link {
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px dotted rgba(255, 255, 255, 0.32);
+}
+
+.credit-foot {
+  font-size: 0.75rem;
+  line-height: 1.5;
+  margin: 12px 0 0;
 }

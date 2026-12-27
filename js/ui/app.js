@@ -27,6 +27,7 @@ import {
   renderRoundResult,
   renderSeasonEnd,
   renderGameOver,
+  renderPhotoCredits,
 } from "./render.js";
 
 const appEl = document.getElementById("app");
@@ -36,7 +37,7 @@ let allPlayers = null;
 
 // מצב תצוגה זמני (לא נשמר)
 const ui = {
-  screen: "loading", // loading | start | leaguePick | teamPick | squadDraft | home | table | finances | transferWindow | scouting | event | eventSpin | eventOutcome | roundResult | seasonEnd | gameOver
+  screen: "loading", // loading | start | leaguePick | teamPick | squadDraft | home | table | finances | transferWindow | scouting | event | eventSpin | eventOutcome | roundResult | seasonEnd | gameOver | photoCredits
   confirmOverwrite: false,
   pickedLeagueId: null,
   transferFeedback: null,
@@ -53,6 +54,7 @@ const ui = {
   lastEventOutcome: null,
   spinData: null, // { title, optionLabel, branches, winningLabel } - להגרלת eventSpin
   settingsOpen: false, // תפריט ההגדרות (⚙️) פתוח?
+  screenBeforeCredits: null, // לאן חוזרים ממסך הקרדיטים
   toast: null,
 };
 
@@ -146,6 +148,9 @@ function render() {
     case "gameOver":
       html = renderGameOver({ state: controller.state, leagueId: controller.state.leagueId });
       break;
+    case "photoCredits":
+      html = renderPhotoCredits({ allPlayers });
+      break;
     default:
       html = `<div class="screen"><p>מסך לא ידוע: ${ui.screen}</p></div>`;
   }
@@ -163,6 +168,7 @@ function render() {
           ? `<div class="settings-backdrop" data-action="toggle-settings"></div>
              <div class="settings-menu">
                <button class="settings-item" data-action="toggle-name-lang">🌐 ${nameLang === "en" ? "שמות שחקנים: English" : "שמות שחקנים: עברית"}</button>
+               <button class="settings-item" data-action="goto-photo-credits">📷 קרדיטים לתמונות</button>
                <button class="settings-item settings-danger" data-action="goto-new-game">🔁 התחלת משחק חדש</button>
              </div>`
           : ""
@@ -467,6 +473,19 @@ function wireEvents() {
         break;
       case "tab":
         ui.screen = el.dataset.tab;
+        render();
+        break;
+      case "goto-photo-credits":
+        // מסך הקרדיטים זמין מכל מקום (גם ממסך הפתיחה, לפני שיש משחק),
+        // ולכן זוכרים מאיזה מסך באנו כדי שה"חזרה" תוביל לשם.
+        if (ui.screen !== "photoCredits") ui.screenBeforeCredits = ui.screen;
+        ui.settingsOpen = false;
+        ui.screen = "photoCredits";
+        render();
+        break;
+      case "close-photo-credits":
+        ui.screen = ui.screenBeforeCredits || (controller && controller.state ? "home" : "start");
+        ui.screenBeforeCredits = null;
         render();
         break;
       case "toggle-name-lang":

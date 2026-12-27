@@ -9,6 +9,7 @@ import { computeManagedTeamStrength, estimateMatchProbabilities } from "../engin
 import { SETTINGS, POSITION_LABELS_HE } from "../data/settings.js";
 import { formatMoney, formatMoneyShort, positionLabel, escapeHtml, getNameLang, playerDisplayName } from "./format.js";
 import { teamCrestSvg } from "./crest.js";
+import { playerPhotoHtml, playerCreditHtml, playerPhotoCredit, cleanCreditName } from "./playerPhoto.js";
 import { CAREER_STAGES } from "../engine/career.js";
 
 function teamName(leagueId, teamId) {
@@ -213,6 +214,7 @@ export function renderSquadDraft({ position, candidates, stepIndex, totalSteps }
               position: p.position,
               name: playerDisplayName(p),
               nationality: p.nationality,
+              player: p,
               size: "lg",
               statLines: [
                 { icon: "💰", value: formatMoneyShort(p.market_value) },
@@ -231,10 +233,12 @@ export function renderSquadDraft({ position, candidates, stepIndex, totalSteps }
  * גדול, עמדה, שם, ושורת סטטים עם אייקונים. משמש גם לסגל (עם כושר)
  * וגם להצעות שוק ההעברות (בלי כושר - עוד לא בסגל).
  */
-function futCardHtml({ rating, ratingDelta, position, name, nationality, statLines, size = "md" }) {
+function futCardHtml({ rating, ratingDelta, position, name, nationality, statLines, size = "md", player = null }) {
   const flag = flagEmoji(nationality);
+  const photoSize = size === "lg" ? 76 : size === "md" ? 54 : 32;
   return `
     <div class="fut-card fut-card-${size}">
+      ${player ? `<div class="fut-photo-block">${playerPhotoHtml(player, { size: photoSize, extraClass: "fut-photo" })}${playerCreditHtml(player, size)}</div>` : ""}
       <div class="fut-rating">${rating}${ratingDelta ? deltaBadgeHtml(ratingDelta) : ""}</div>
       <div class="fut-pos">${positionLabel(position)}</div>
       <div class="fut-name">${flag ? `<span class="player-flag">${flag}</span> ` : ""}${escapeHtml(name)}</div>
@@ -258,6 +262,7 @@ function pitchPlayerCardHtml(slot, allPlayers) {
     position: slot.position,
     name: playerDisplayName(player),
     nationality: player.nationality,
+    player,
     size: "sm",
     statLines: [
       { icon: "💪", value: `${slot.fitness}${deltaBadgeHtml(slot.lastFitnessDelta)}` },
@@ -503,6 +508,7 @@ export function renderPlayerStats({ state, allPlayers }) {
   const statsRows = Object.entries(state.playerStats || {}).map(([playerIdStr, s]) => {
     const player = findById(allPlayers, Number(playerIdStr));
     return {
+      player,
       name: player ? playerDisplayName(player) : "?",
       nationality: player ? player.nationality : null,
       teamId: s.teamId,
@@ -522,7 +528,7 @@ export function renderPlayerStats({ state, allPlayers }) {
 
   const rowHtml = (r, valueKey) => `
     <tr class="${r.teamId === state.teamId ? "user-row" : ""}">
-      <td class="team-cell"><span class="team-cell-inner">${r.nationality ? `<span class="player-flag">${flagEmoji(r.nationality)}</span>` : ""}${escapeHtml(r.name)}</span></td>
+      <td class="team-cell"><span class="team-cell-inner">${playerPhotoHtml(r.player, { size: 22, extraClass: "scorer-photo" })}${r.nationality ? `<span class="player-flag">${flagEmoji(r.nationality)}</span>` : ""}${escapeHtml(r.name)}</span></td>
       <td class="team-cell"><span class="team-cell-inner">${teamCrestSvg(r.teamId, 18)}${teamName(state.leagueId, r.teamId)}</span></td>
       <td><b>${r[valueKey]}</b></td>
     </tr>`;
@@ -672,6 +678,7 @@ export function renderTransferWindow({ state, allPlayers, feedback }) {
                   position: p.position,
                   name: playerDisplayName(p),
                   nationality: p.nationality,
+                  player: p,
                   size: "sm",
                   statLines: [{ icon: "💰", value: formatMoneyShort(p.market_value) }],
                 })}
@@ -924,7 +931,7 @@ function matchScorersHtml(state, allPlayers, um, goals) {
       .map((p) => {
         const player = p.playerId != null ? findById(allPlayers, p.playerId) : null;
         const name = player ? escapeHtml(playerDisplayName(player)) : "שחקן";
-        return `<div class="scorer-line"><span class="scorer-ball">⚽</span><span class="scorer-name">${name}</span><span class="scorer-min" dir="ltr">${p.minutes.map((m) => `${m}'`).join(" ")}</span></div>`;
+        return `<div class="scorer-line">${playerPhotoHtml(player, { size: 18, extraClass: "scorer-photo" })}<span class="scorer-ball">⚽</span><span class="scorer-name">${name}</span><span class="scorer-min" dir="ltr">${p.minutes.map((m) => `${m}'`).join(" ")}</span></div>`;
       })
       .join("");
   };
@@ -1127,6 +1134,84 @@ export function renderGameOver({ state, leagueId }) {
         <p>הקבוצה שלך ב${league.name_he} נקלעה לפשיטת רגל בעונה ${state.gameOver.atSeason}.</p>
         <p class="muted">היתרה ירדה לאפס או מתחת בעקבות חיוב אוטומטי (שכר/התחייבות).</p>
         <button class="btn" data-action="goto-new-game">משחק חדש</button>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * מסך "קרדיטים לתמונות" (מתפריט ההגדרות). התמונות במשחק הן צילומים
+ * ברישיון חופשי מוויקימדיה קומונס, והרישיון מחייב קרדיט לצלם ולציון
+ * הרישיון. בטבלאות (מלך השערים, שורות הבקיעה) התמונות קטנות מדי לשורת
+ * קרדיט מתחת לכל אחת, ולכן הקרדיט המלא יושב כאן - ומופיע גם מתחת לכל
+ * תמונה בכרטיסי השחקנים.
+ */
+/** שם רישיון קריא: "CC BY-SA 3.0 at" הוא הפורט האוסטרי של אותו רישיון. */
+function licenseLabel(lic) {
+  const s = String(lic || "").trim();
+  const m = s.match(/^(CC .*?)\s+([a-z]{2})$/);
+  if (m) return `${m[1]} (${m[2].toUpperCase()})`;
+  return s;
+}
+
+export function renderPhotoCredits({ allPlayers, backAction = "close-photo-credits" }) {
+  const rows = (allPlayers || [])
+    .map((player) => ({ player, credit: playerPhotoCredit(player) }))
+    .filter((r) => r.credit)
+    .sort((a, b) => {
+      const cmp = playerDisplayName(a.player).localeCompare(playerDisplayName(b.player), "he");
+      if (cmp !== 0) return cmp;
+      return cleanCreditName(a.credit.a).localeCompare(cleanCreditName(b.credit.a), "en");
+    });
+
+  const licenseCounts = {};
+  for (const r of rows) licenseCounts[r.credit.l] = (licenseCounts[r.credit.l] || 0) + 1;
+  const licenseSummary = Object.entries(licenseCounts)
+    .sort((a, b) => b[1] - a[1])
+    .map(([lic, n]) => `${escapeHtml(licenseLabel(lic))} (${n})`)
+    .join(" · ");
+
+  const rowHtml = (r) => {
+    const credit = r.credit;
+    const fileUrl = credit.f
+      ? `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(String(credit.f).replace(/ /g, "_"))}`
+      : null;
+    const nameHtml = fileUrl
+      ? `<a class="credit-link" href="${escapeHtml(fileUrl)}" target="_blank" rel="noopener">${escapeHtml(cleanCreditName(credit.a))}</a>`
+      : escapeHtml(cleanCreditName(credit.a));
+    const licLabel = licenseLabel(credit.l);
+    const licHtml = credit.u
+      ? `<a class="credit-link" href="${escapeHtml(credit.u)}" target="_blank" rel="noopener">${escapeHtml(licLabel)}</a>`
+      : escapeHtml(licLabel);
+    return `
+      <li class="credit-row">
+        ${playerPhotoHtml(r.player, { size: 34, extraClass: "credit-photo" })}
+        <span class="credit-player">${escapeHtml(playerDisplayName(r.player))}</span>
+        <span class="credit-meta" dir="ltr">${nameHtml} · ${licHtml}</span>
+      </li>`;
+  };
+
+  return `
+    <div class="screen">
+      <div class="top-bar">
+        <button class="btn btn-back" data-action="${escapeHtml(backAction)}">→ חזרה</button>
+        <h2>📷 קרדיטים לתמונות</h2>
+      </div>
+      <div class="card credit-card">
+        <p class="muted credit-intro">
+          תמונות השחקנים במשחק הן צילומים מוויקימדיה קומונס, ברישיון חופשי שמחייב
+          קרדיט לצלם ולציון הרישיון. ${rows.length} תמונות. בכרטיסי השחקנים הקרדיט
+          מופיע מתחת לתמונה עצמה, וכאן מרוכזים כולם.
+        </p>
+        ${licenseSummary ? `<p class="muted credit-licenses" dir="ltr">${licenseSummary}</p>` : ""}
+        <ul class="credit-list">
+          ${rows.map(rowHtml).join("")}
+        </ul>
+        <p class="muted credit-foot">
+          לחיצה על שם הצלם פותחת את הקובץ המקורי בקומונס, ולחיצה על הרישיון פותחת את
+          נוסח הרישיון. שחקנים שאין להם תמונה פנויה ברישיון חופשי מוצגים עם ראשי
+          התיבות שלהם.
+        </p>
       </div>
     </div>
   `;

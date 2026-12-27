@@ -3,7 +3,7 @@
 
 // שים לב: בעת המיזוג ל-main יש לוודא שהגרסה גבוהה ב-1 מזו שב-main באותו רגע
 // (סוכן אחר עשוי להעלות גרסה במקביל - task 7).
-const CACHE_NAME = "fm-lite-cache-v17";
+const CACHE_NAME = "fm-lite-cache-v18";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -13,6 +13,8 @@ const CORE_ASSETS = [
   "./js/ui/app.js",
   "./js/ui/render.js",
   "./js/ui/format.js",
+  "./js/ui/crest.js",
+  "./js/ui/playerPhoto.js",
   "./js/engine/controller.js",
   "./js/engine/newGame.js",
   "./js/engine/round.js",
@@ -33,6 +35,7 @@ const CORE_ASSETS = [
   "./js/data/leagues.js",
   "./js/data/settings.js",
   "./js/data/events.js",
+  "./js/data/photoCredits.js",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
 ];
