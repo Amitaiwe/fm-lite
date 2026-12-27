@@ -1412,5 +1412,29 @@ export const PHOTO_CREDITS = {
 "f": "TSV_1860_Munich_Training,_21_October_2025_24_(Thomas_Dähne).jpg",
 "l": "CC BY 4.0",
 "u": "https://creativecommons.org/licenses/by/4.0"
+},
+"1251": {
+"a": "Hossein Zohrevand",
+"f": "Lionel-Messi-Argentina-2022-FIFA-World-Cup.jpg",
+"l": "CC BY 4.0",
+"u": "https://creativecommons.org/licenses/by/4.0"
+},
+"1252": {
+"a": "Hossein Zohrevand",
+"f": "Cristiano_Ronaldo_WC2022_-_02.jpg",
+"l": "CC BY 4.0",
+"u": "https://creativecommons.org/licenses/by/4.0"
+},
+"1253": {
+"a": "Darz Mol",
+"f": "Ronaldinho_11feb2007.jpg",
+"l": "CC BY-SA 2.5 es",
+"u": "https://creativecommons.org/licenses/by-sa/2.5/es/deed.en"
+},
+"1254": {
+"a": "Biso",
+"f": "Lamine_Yamal_in_2025_(cropped2).jpg",
+"l": "CC BY 4.0",
+"u": "https://creativecommons.org/licenses/by/4.0"
 }
 };

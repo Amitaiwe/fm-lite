@@ -2248,5 +2248,41 @@
     "ability": 76,
     "market_value": 22000000,
     "nationality": "de"
+  },
+  {
+    "id": 1251,
+    "name_he": "ליונל מסי",
+    "name_en": "Lionel Messi",
+    "position": "striker",
+    "ability": 99,
+    "market_value": 180000000,
+    "nationality": "ar"
+  },
+  {
+    "id": 1252,
+    "name_he": "כריסטיאנו רונלדו",
+    "name_en": "Cristiano Ronaldo",
+    "position": "striker",
+    "ability": 99,
+    "market_value": 180000000,
+    "nationality": "pt"
+  },
+  {
+    "id": 1253,
+    "name_he": "רונאלדיניו",
+    "name_en": "Ronaldinho",
+    "position": "midfielder",
+    "ability": 97,
+    "market_value": 150000000,
+    "nationality": "br"
+  },
+  {
+    "id": 1254,
+    "name_he": "לאמין יאמאל",
+    "name_en": "Lamine Yamal",
+    "position": "striker",
+    "ability": 96,
+    "market_value": 135000000,
+    "nationality": "es"
   }
 ]
