@@ -1,7 +1,7 @@
 import { getLeague, getTeam, getLeagueList } from "../data/leagues.js";
 import { findById } from "../engine/playersRepo.js";
 import { calcNetPrice } from "../engine/transferMarket.js";
-import { getSlotByPosition } from "../engine/squad.js";
+import { getSlotByPosition, effectiveAbility } from "../engine/squad.js";
 import { totalSquadSalary } from "../engine/economy.js";
 import { findTeamMatch } from "../engine/fixtures.js";
 import { sortedTable } from "../engine/table.js";
@@ -84,7 +84,7 @@ function deltaBadgeHtml(diff) {
   if (!diff) return "";
   const cls = diff > 0 ? "delta-up" : "delta-down";
   const sign = diff > 0 ? "+" : "";
-  return `<span class="delta-badge ${cls}">${sign}${diff}</span>`;
+  return `<span class="delta-badge ${cls}" dir="ltr">${sign}${diff}</span>`;
 }
 
 export function renderStartScreen({ hasSave }) {
@@ -257,7 +257,7 @@ function futCardHtml({ rating, ratingDelta, position, name, nationality, statLin
 function pitchPlayerCardHtml(slot, allPlayers) {
   const player = findById(allPlayers, slot.playerId);
   return futCardHtml({
-    rating: slot.currentAbility,
+    rating: effectiveAbility(slot),
     ratingDelta: slot.lastAbilityDelta,
     position: slot.position,
     name: playerDisplayName(player),
@@ -901,11 +901,61 @@ function eventBalanceHtml(balance) {
   return `<div class="card-flat" style="width:100%;margin-top:10px">${rows.join("")}${note}</div>`;
 }
 
-export function renderEventOutcome({ outcome }) {
+/**
+ * בורר השחקן שיקבל נקודות יכולת שעברו את תקרת ה-99 של השחקן המקורי
+ * (state.pendingAbilityTransfer). מוצג בתוך מסך תוצאת האירוע - ברגע
+ * קבלת הנקודות, כי רק אז ידוע מי כבר ב-99.
+ */
+function abilityTransferHtml(state, allPlayers) {
+  const pending = state?.pendingAbilityTransfer;
+  if (!pending) return "";
+
+  const nameOf = (playerId) => {
+    const p = playerId != null ? findById(allPlayers, playerId) : null;
+    return p ? playerDisplayName(p) : "שחקן";
+  };
+
+  if (pending.done) {
+    const unused = pending.amount - pending.done.applied;
+    const moved = pending.done.applied === 1 ? "נקודת היכולת עברה אל" : `${pending.done.applied} נקודות היכולת עברו אל`;
+    const range = `היכולת עלתה מ-${pending.done.abilityBefore} ל-${pending.done.abilityAfter}`;
+    const unusedText =
+      unused > 0
+        ? `; ${unused === 1 ? "נקודה אחת לא נוצלה" : `${unused} נקודות לא נוצלו`} כי הוא הגיע ל-${SETTINGS.ABILITY_MAX}`
+        : "";
+    return `<div class="ability-transfer done">✅ ${moved} ${escapeHtml(nameOf(pending.done.toPlayerId))} (${range}${unusedText})</div>`;
+  }
+
+  const candidates = state.squad.filter((s) => s.playerId !== pending.fromPlayerId);
+  const cards = candidates
+    .map((s) => {
+      const ability = effectiveAbility(s);
+      const full = ability >= SETTINGS.ABILITY_MAX;
+      const after = Math.min(SETTINGS.ABILITY_MAX, ability + pending.amount);
+      return `
+        <button class="ability-recipient${full ? " full" : ""}" data-action="pick-ability-recipient" data-player="${s.playerId}" ${full ? "disabled" : ""}>
+          <span class="ability-recipient-name">${escapeHtml(nameOf(s.playerId))}</span>
+          <span class="ability-recipient-meta">${positionLabel(s.position)}${full ? ` · כבר ב-${SETTINGS.ABILITY_MAX}` : ""}</span>
+          <span class="ability-recipient-rating"><bdi dir="ltr">${full ? ability : `${ability} → ${after}`}</bdi></span>
+        </button>`;
+    })
+    .join("");
+
+  return `
+    <div class="ability-transfer">
+      <div class="ability-transfer-title">🔁 ${escapeHtml(nameOf(pending.fromPlayerId))} כבר ב-${SETTINGS.ABILITY_MAX}. למי להעביר ${pending.amount === 1 ? "את נקודת היכולת" : `את ${pending.amount} נקודות היכולת`}?</div>
+      <div class="ability-recipient-list">${cards}</div>
+    </div>`;
+}
+
+export function renderEventOutcome({ outcome, state = null, allPlayers = [] }) {
   const ro = outcome.randomOutcome;
   const isEn = getNameLang() === "en";
   const outcomeTitle = isEn && outcome.titleEn ? outcome.titleEn : outcome.title;
   const outcomeOptionLabel = isEn && outcome.optionLabelEn ? outcome.optionLabelEn : outcome.optionLabel;
+  // כל עוד לא נבחר מי מקבל את נקודות היכולת, אין כפתור "המשך" - הבחירה
+  // היא חלק מהאירוע עצמו ולא משהו שאפשר לדלג עליו בשקט.
+  const transferOpen = !!(state?.pendingAbilityTransfer && !state.pendingAbilityTransfer.done);
   return `
     <div class="screen">
       <div class="card center-col">
@@ -938,7 +988,13 @@ export function renderEventOutcome({ outcome }) {
 
         ${eventBalanceHtml(outcome.balance)}
 
-        <button class="btn" style="width:100%;margin-top:10px" data-action="continue-event-outcome">המשך</button>
+        ${abilityTransferHtml(state, allPlayers)}
+
+        ${
+          transferOpen
+            ? ""
+            : `<button class="btn" style="width:100%;margin-top:10px" data-action="continue-event-outcome">המשך</button>`
+        }
       </div>
     </div>
   `;

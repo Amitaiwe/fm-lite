@@ -27,9 +27,17 @@ export function buildSquadSlot(playerRecord, rng) {
     position: playerRecord.position,
     baseAbility: playerRecord.ability,
     currentAbility: playerRecord.ability,
+    // בונוס זמני מעל 99 (רק כשאין למי להעביר נקודות - כל הסגל ב-99).
+    // מאופס יחד עם היכולת בסוף העונה (resetAbilityToBase).
+    bonusAbility: 0,
     fitness: randomFitness(rng),
     salary: calcSalary(playerRecord.ability),
   };
+}
+
+/** היכולת בפועל של שחקן: יכולת רגילה + הבונוס הזמני מעל 99 (אם יש). */
+export function effectiveAbility(slot) {
+  return slot.currentAbility + (slot.bonusAbility || 0);
 }
 
 /**
@@ -41,8 +49,34 @@ export function buildSquadSlot(playerRecord, rng) {
 export function resetAbilityToBase(squad) {
   return squad.map((slot) => {
     if (slot.baseAbility == null) return slot;
-    return { ...slot, currentAbility: slot.baseAbility, lastAbilityDelta: null };
+    return { ...slot, currentAbility: slot.baseAbility, bonusAbility: 0, lastAbilityDelta: null };
   });
+}
+
+/**
+ * מעביר נקודות יכולת לשחקן אחר בסגל - נקרא כשלשחקן שקיבל אותן באירוע אין
+ * יותר מקום מתחת לתקרה (99), כדי שהנקודות לא ייעלמו בשקט.
+ * מחזיר { squad, applied, abilityBefore, abilityAfter }; applied הוא מה
+ * שבאמת נכנס (פחות מהמבוקש אם השחקן הנבחר הגיע לתקרה).
+ */
+export function applyAbilityTransfer(squad, recipientPlayerId, amount) {
+  const slot = squad.find((s) => s.playerId === recipientPlayerId);
+  if (!slot || !(amount > 0)) {
+    return { squad, applied: 0, abilityBefore: slot ? slot.currentAbility : null, abilityAfter: slot ? slot.currentAbility : null };
+  }
+  const before = slot.currentAbility;
+  const after = clampAbility(before + amount);
+  if (after === before) {
+    return { squad, applied: 0, abilityBefore: before, abilityAfter: after };
+  }
+  return {
+    squad: squad.map((s) =>
+      s.playerId === recipientPlayerId ? { ...s, currentAbility: after, lastAbilityDelta: after - before } : s
+    ),
+    applied: after - before,
+    abilityBefore: before,
+    abilityAfter: after,
+  };
 }
 
 /**

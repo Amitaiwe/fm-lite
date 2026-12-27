@@ -114,6 +114,23 @@ function fmtSigned(n) {
   return "\u200E" + (n > 0 ? "+" : "") + fmt(n);
 }
 
+/** ניסוח נכון ליחיד/רבים לנקודות יכולת שעברו את התקרה. */
+function overflowPhrase(n) {
+  return n === 1 ? "1 נקודת יכולת עודפת" : `${n} נקודות יכולת עודפות`;
+}
+
+/** ניסוח לכשגם הבונוס הזמני כבר מלא - הנקודות באמת הולכות לאיבוד. */
+function overflowLostPhrase(n) {
+  return n === 1 ? "1 נקודת יכולת עודפת לא נוצלה" : `${n} נקודות יכולת עודפות לא נוצלו`;
+}
+
+/** מעדכן יכולת בפועל של שחקן סגל בודד (בלי לגעת בבונוס הזמני). */
+function setSlotAbility(squad, playerId, ability, delta) {
+  return squad.map((s) =>
+    s.playerId === playerId ? { ...s, currentAbility: ability, lastAbilityDelta: delta } : s
+  );
+}
+
 function buildEventContext(eventDef, state, allPlayers, rng) {
   const position = resolveTargetPosition(eventDef, rng);
   let slot = null;
@@ -222,12 +239,56 @@ function applyEffect(state, allPlayers, eff, ctx, rng) {
 
     case "ability": {
       if (!ctx.slot) return { state, note: null };
-      const squad = state.squad.map((s) => {
-        if (s.playerId !== ctx.slot.playerId) return s;
-        const newAbility = clampAbility(s.currentAbility + eff.amount);
-        return { ...s, currentAbility: newAbility, lastAbilityDelta: newAbility - s.currentAbility };
-      });
-      return { state: { ...state, squad }, note: `יכולת השחקן ${fmtSigned(eff.amount)}` };
+      const target = state.squad.find((s) => s.playerId === ctx.slot.playerId);
+      if (!target) return { state, note: null };
+      const before = target.currentAbility;
+      const after = clampAbility(before + eff.amount);
+      const gained = after - before;
+      // עודף מעל תקרת היכולת (99): נקודות שהשחקן הזה כבר לא יכול לספוג.
+      const overflow = eff.amount > 0 ? Math.max(0, before + eff.amount - SETTINGS.ABILITY_MAX) : 0;
+
+      if (overflow > 0) {
+        // שכבה 1: אם יש עוד שחקן בסגל שמתחת לתקרה, המנג'ר בוחר מי יקבל
+        // את העודף (state.pendingAbilityTransfer, ראו resolveEventChoice
+        // ו-UI) - הנקודות לא נעלמות בשקט.
+        const teammateCanTake = state.squad.some(
+          (s) => s.playerId !== target.playerId && s.currentAbility < SETTINGS.ABILITY_MAX
+        );
+        if (teammateCanTake) {
+          const squad = gained ? setSlotAbility(state.squad, target.playerId, after, gained) : state.squad;
+          const overflowNote = overflowPhrase(overflow);
+          const note = gained
+            ? `יכולת השחקן ${fmtSigned(gained)}, ${overflowNote}`
+            : `יכולת השחקן כבר ב-${SETTINGS.ABILITY_MAX}, ${overflowNote}`;
+          return { state: { ...state, squad }, note, abilityTransfer: { amount: overflow, fromPlayerId: target.playerId } };
+        }
+
+        // שכבה 2: כל הסגל כבר ב-99 - אין למי להעביר, אז הנקודות נשארות
+        // אצל השחקן הזה כבונוס זמני מעל התקרה (למשל 99 -> 102), עד סוף
+        // העונה. resetAbilityToBase מאפס אותו יחד עם היכולת הרגילה.
+        const bonusBefore = target.bonusAbility || 0;
+        const bonusAfter = Math.min(SETTINGS.ABILITY_BONUS_MAX, bonusBefore + overflow);
+        const added = bonusAfter - bonusBefore;
+        if (added <= 0) {
+          return {
+            state,
+            note: `כל הסגל כבר ב-${SETTINGS.ABILITY_MAX}, והבונוס הזמני כבר במקסימום - ${overflowLostPhrase(overflow)}`,
+          };
+        }
+        const totalAfter = after + bonusAfter;
+        const squad = state.squad.map((s) =>
+          s.playerId === target.playerId
+            ? { ...s, currentAbility: after, bonusAbility: bonusAfter, lastAbilityDelta: totalAfter - (before + bonusBefore) }
+            : s
+        );
+        return {
+          state: { ...state, squad },
+          note: `יכולת השחקן מ-${before + bonusBefore} ל-${totalAfter} (בונוס זמני מעל ${SETTINGS.ABILITY_MAX}, יורד בסוף העונה)`,
+        };
+      }
+
+      const squad = gained ? setSlotAbility(state.squad, target.playerId, after, gained) : state.squad;
+      return { state: { ...state, squad }, note: gained ? `יכולת השחקן ${fmtSigned(gained)}` : null };
     }
 
     case "salary_commitment": {
@@ -275,11 +336,19 @@ function applyEffects(state, allPlayers, effects, ctx, rng) {
   const notes = [];
   const budgetChanges = [];
   let randomOutcome = null;
+  let abilityTransfer = null;
   for (const eff of effects || []) {
     const result = applyEffect(s, allPlayers, eff, ctx, rng);
     s = result.state;
     if (result.budget) budgetChanges.push(result.budget);
     if (result.budgetChanges) budgetChanges.push(...result.budgetChanges);
+    if (result.abilityTransfer) {
+      // אם לאופציה יש יותר מהשפעת יכולת אחת שעוברת את התקרה - מצטבר לסכום
+      // אחד, ובחירת שחקן אחת מקבלת את כולן.
+      abilityTransfer = abilityTransfer
+        ? { ...abilityTransfer, amount: abilityTransfer.amount + result.abilityTransfer.amount }
+        : result.abilityTransfer;
+    }
     if (result.note) notes.push(result.note);
     if (result.branchHit) {
       randomOutcome = {
@@ -290,7 +359,7 @@ function applyEffects(state, allPlayers, effects, ctx, rng) {
       };
     }
   }
-  return { state: s, notes, randomOutcome, budgetChanges };
+  return { state: s, notes, randomOutcome, budgetChanges, abilityTransfer };
 }
 
 /** מתאר effect בודד כטקסט "לפני בחירה", לתצוגה ב-UI (בלי להגריל כלום). */
@@ -504,7 +573,13 @@ export function resolveEventChoice(state, allPlayers, optionId, rng) {
   if (!option) return state;
 
   const ctx = state.pendingEvent.ctx;
-  const { state: appliedState, notes, randomOutcome, budgetChanges } = applyEffects(state, allPlayers, option.effects, ctx, rng);
+  const { state: appliedState, notes, randomOutcome, budgetChanges, abilityTransfer } = applyEffects(
+    state,
+    allPlayers,
+    option.effects,
+    ctx,
+    rng
+  );
 
   // תמונת יתרה להצגה במסך התוצאה: היתרה שהייתה לפני האירוע, היתרה מיד
   // אחריו, והיתרה שתהיה בסוף העונה אחרי שהתחייבויות נדחות ("בסוף
@@ -553,6 +628,11 @@ export function resolveEventChoice(state, allPlayers, optionId, rng) {
     ],
   };
   const { pendingEvent, ...rest } = newState;
+  if (abilityTransfer) {
+    // נקודות יכולת שהשחקן המקורי לא יכול היה לספוג - ממתינות לבחירת
+    // המנג'ר (מי בסגל יקבל אותן), ראו applyAbilityTransfer ב-squad.js.
+    return { ...rest, pendingAbilityTransfer: { ...abilityTransfer, done: null } };
+  }
   return rest;
 }
 

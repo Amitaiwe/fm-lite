@@ -2,6 +2,7 @@
 // שחקני הקבוצה המנוהלת, חוזק הקבוצה היריבה, ורכיב אקראי משמעותי.
 
 import { SETTINGS } from "../data/settings.js";
+import { effectiveAbility } from "./squad.js";
 
 /**
  * מחשב "עוצמת קבוצה" עבור קבוצת השחקן, מתוך הסגל (4 שחקנים).
@@ -11,7 +12,7 @@ export function computeManagedTeamStrength(squad) {
   if (!squad.length) return 0;
   const total = squad.reduce((sum, slot) => {
     const fitnessFactor = 0.6 + 0.4 * (slot.fitness / SETTINGS.FITNESS_MAX);
-    return sum + slot.currentAbility * fitnessFactor;
+    return sum + effectiveAbility(slot) * fitnessFactor;
   }, 0);
   return total / squad.length;
 }

@@ -56,6 +56,12 @@ export function playNextRound(state, allPlayers, rng) {
   if (state.transferWindow) {
     return { ok: false, reason: "יש לסגור את חלון ההעברות לפני המשך", state, needsAction: "transferWindow" };
   }
+  // נקודות יכולת שהשחקן המקורי לא יכול היה לספוג ממתינות לבחירת שחקן
+  // מקבל (ראו applyAbilityTransfer ב-squad.js) - אסור להתקדם בלעדיה,
+  // אחרת הן יאבדו בשקט.
+  if (state.pendingAbilityTransfer && !state.pendingAbilityTransfer.done) {
+    return { ok: false, reason: "יש לבחור מי יקבל את נקודות היכולת לפני המשך", state, needsAction: "abilityTransfer" };
+  }
   if (needsTransferWindow(state)) {
     const opened = openTransferWindow(state, allPlayers, rng);
     return { ok: true, state: opened, needsAction: "transferWindow" };

@@ -126,7 +126,7 @@ function render() {
       html = renderEventSpin(ui.spinData);
       break;
     case "eventOutcome":
-      html = renderEventOutcome({ outcome: ui.lastEventOutcome });
+      html = renderEventOutcome({ outcome: ui.lastEventOutcome, state: controller.state, allPlayers });
       break;
     case "roundResult":
       html = renderRoundResult({
@@ -350,6 +350,9 @@ function onResolveEvent(optionId) {
 }
 
 function onContinueAfterEventOutcome() {
+  // נקודות היכולת כבר הועברו לשחקן שנבחר - מנקים את הבקשה מה-state כדי
+  // שהיא לא תישאר בשמירה אחרי שהמסך נסגר.
+  controller.clearAbilityTransfer();
   ui.lastEventOutcome = null;
   ui.spinData = null;
   advanceScreenQueue();
@@ -434,9 +437,14 @@ function wireEvents() {
             ? "gameOver"
             : loaded.pendingEvent
               ? "event"
-              : loaded.transferWindow
-                ? "transferWindow"
-                : "home";
+              : loaded.pendingAbilityTransfer && loaded.lastEventOutcome
+                ? "eventOutcome"
+                : loaded.transferWindow
+                  ? "transferWindow"
+                  : "home";
+          // חזרה למסך תוצאת האירוע כשיש נקודות יכולת שממתינות לבחירה -
+          // בלעדיהן המסך היה נטען בלי תוכן.
+          if (loaded.pendingAbilityTransfer) ui.lastEventOutcome = loaded.lastEventOutcome || null;
           render();
         } else {
           showToast("לא נמצא משחק שמור", "error");
@@ -512,6 +520,16 @@ function wireEvents() {
       case "continue-event-outcome":
         onContinueAfterEventOutcome();
         break;
+      case "pick-ability-recipient": {
+        const res = controller.chooseAbilityRecipient(Number(el.dataset.player));
+        if (!res.ok) {
+          showToast(res.reason, "error");
+          break;
+        }
+        ui.lastEventOutcome = controller.state.lastEventOutcome || ui.lastEventOutcome;
+        render();
+        break;
+      }
       case "continue-flow":
         advanceScreenQueue();
         break;

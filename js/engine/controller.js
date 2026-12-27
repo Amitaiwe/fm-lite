@@ -7,7 +7,7 @@ import { executeTransfer, refreshTransferWindowPlayers } from "./transferMarket.
 import { resolveEventChoice } from "./events.js";
 import { saveGame, loadGame, clearSavedGame, hasSavedGame } from "./save.js";
 import { defaultRng } from "./rng.js";
-import { draftCandidatePairs } from "./squad.js";
+import { draftCandidatePairs, applyAbilityTransfer } from "./squad.js";
 import { resolveStageTeams, CAREER_STAGES } from "./career.js";
 import { assignSeasonRosters } from "./playerStats.js";
 
@@ -101,6 +101,32 @@ export class GameController {
 
   resolveEvent(optionId) {
     this.state = resolveEventChoice(this.state, this.allPlayers, optionId, this.rng);
+    saveGame(this.state);
+    return this.state;
+  }
+
+  /**
+   * בחירת השחקן שיקבל נקודות יכולת שעברו את התקרה של השחקן המקורי
+   * (state.pendingAbilityTransfer, ראו events.js).
+   */
+  chooseAbilityRecipient(playerId) {
+    const pending = this.state?.pendingAbilityTransfer;
+    if (!pending || pending.done) return { ok: false, reason: "אין נקודות יכולת שממתינות להעברה" };
+    const { squad, applied, abilityBefore, abilityAfter } = applyAbilityTransfer(this.state.squad, playerId, pending.amount);
+    if (applied <= 0) return { ok: false, reason: "לא ניתן להעביר את הנקודות לשחקן הזה" };
+    this.state = {
+      ...this.state,
+      squad,
+      pendingAbilityTransfer: { ...pending, done: { toPlayerId: playerId, applied, abilityBefore, abilityAfter } },
+    };
+    saveGame(this.state);
+    return { ok: true, state: this.state };
+  }
+
+  clearAbilityTransfer() {
+    if (!this.state?.pendingAbilityTransfer) return this.state;
+    const { pendingAbilityTransfer, ...rest } = this.state;
+    this.state = rest;
     saveGame(this.state);
     return this.state;
   }
