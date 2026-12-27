@@ -108,7 +108,10 @@ function fmt(n) {
 
 function fmtSigned(n) {
   if (n == null) return "";
-  return (n > 0 ? "+" : "") + fmt(n);
+  // LRM לפני הסכום: בלעדיו ה-"+" של סכום חיובי נדחף לקצה השני של
+  // השורה בטקסט RTL ומוצג כ-"1,150,000€+" במקום "+1,150,000€"
+  // (שליליים מקבלים LRM מ-toLocaleString, חיוביים לא).
+  return "\u200E" + (n > 0 ? "+" : "") + fmt(n);
 }
 
 function buildEventContext(eventDef, state, allPlayers, rng) {
@@ -179,8 +182,11 @@ function applyEffect(state, allPlayers, eff, ctx, rng) {
       const amount = resolveBudgetAmount(eff, ctx);
       const bucket = amount < 0 ? "eventExpense" : "eventIncome";
       const note = `${fmtSigned(amount)}€${eff.timing === "end_of_season" ? " (בסוף העונה)" : " (מיידי)"}`;
+      // מדווחים גם *מתי* הכסף זז, כדי שמסך התוצאה יוכל להראות מה תהיה
+      // היתרה בסוף העונה כשיחולו התחייבויות נדחות (ראו resolveEventChoice).
+      const budget = { amount, timing: eff.timing === "end_of_season" ? "end_of_season" : "immediate" };
       if (eff.timing === "immediate") {
-        return { state: ledgerBudgetChange(state, amount, bucket, amount < 0), note };
+        return { state: ledgerBudgetChange(state, amount, bucket, amount < 0), note, budget };
       }
       return {
         state: addCommitment(state, {
@@ -190,6 +196,7 @@ function applyEffect(state, allPlayers, eff, ctx, rng) {
           isExpenseBucket: amount < 0,
         }),
         note,
+        budget,
       };
     }
 
@@ -253,6 +260,7 @@ function applyEffect(state, allPlayers, eff, ctx, rng) {
           tone: branchTone(chosen.effects, ctx),
         },
         subNotes: sub.notes,
+        budgetChanges: sub.budgetChanges,
       };
     }
 
@@ -265,10 +273,13 @@ function applyEffect(state, allPlayers, eff, ctx, rng) {
 function applyEffects(state, allPlayers, effects, ctx, rng) {
   let s = state;
   const notes = [];
+  const budgetChanges = [];
   let randomOutcome = null;
   for (const eff of effects || []) {
     const result = applyEffect(s, allPlayers, eff, ctx, rng);
     s = result.state;
+    if (result.budget) budgetChanges.push(result.budget);
+    if (result.budgetChanges) budgetChanges.push(...result.budgetChanges);
     if (result.note) notes.push(result.note);
     if (result.branchHit) {
       randomOutcome = {
@@ -279,7 +290,7 @@ function applyEffects(state, allPlayers, effects, ctx, rng) {
       };
     }
   }
-  return { state: s, notes, randomOutcome };
+  return { state: s, notes, randomOutcome, budgetChanges };
 }
 
 /** מתאר effect בודד כטקסט "לפני בחירה", לתצוגה ב-UI (בלי להגריל כלום). */
@@ -493,7 +504,22 @@ export function resolveEventChoice(state, allPlayers, optionId, rng) {
   if (!option) return state;
 
   const ctx = state.pendingEvent.ctx;
-  const { state: appliedState, notes, randomOutcome } = applyEffects(state, allPlayers, option.effects, ctx, rng);
+  const { state: appliedState, notes, randomOutcome, budgetChanges } = applyEffects(state, allPlayers, option.effects, ctx, rng);
+
+  // תמונת יתרה להצגה במסך התוצאה: היתרה שהייתה לפני האירוע, היתרה מיד
+  // אחריו, והיתרה שתהיה בסוף העונה אחרי שהתחייבויות נדחות ("בסוף
+  // העונה") ייכנסו או יירדו. בלי זה, שורת "-700,000€ (בסוף העונה)"
+  // נראית כאילו היא היתרה החדשה (ראו renderEventOutcome ב-js/ui/render.js).
+  const budgetBefore = state.budget;
+  const deferredNet = (budgetChanges || [])
+    .filter((c) => c.timing === "end_of_season")
+    .reduce((sum, c) => sum + c.amount, 0);
+  const balance = {
+    before: budgetBefore,
+    now: appliedState.budget,
+    deferred: deferredNet,
+    atSeasonEnd: appliedState.budget + deferredNet,
+  };
 
   // מסנכרנים את טון התוצאה שהוגרלה בפועל עם הטון שחושב ל-gamble (נטו
   // כולל עלות האופציה + הבחנה יחסית בין תוצאות באותו טון), כדי שצבע
@@ -515,6 +541,7 @@ export function resolveEventChoice(state, allPlayers, optionId, rng) {
     gamble: option.gamble,
     notes,
     randomOutcome,
+    balance,
   };
 
   let newState = {

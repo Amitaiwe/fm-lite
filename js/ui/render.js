@@ -869,6 +869,38 @@ export function renderEventSpin({ title, optionLabel, branches, winningLabel }) 
   `;
 }
 
+/**
+ * שורת היתרה במסך תוצאת האירוע. המטרה: שאף שחקן לא יקרא שורה כמו
+ * "-700,000€ (בסוף העונה)" כאילו היא היתרה החדשה שלו. לכן מציגים את
+ * היתרה שהייתה, מה קרה עכשיו, ומה תהיה בסוף העונה כשהסכום הנדחה יחול.
+ */
+function eventBalanceHtml(balance) {
+  if (!balance) return "";
+  const deferred = balance.deferred || 0;
+  const immediate = balance.now !== balance.before;
+  if (!deferred && !immediate) return "";
+  const money = (n) => `<bdi dir="ltr">${formatMoney(n)}</bdi>`;
+  const rows = [];
+  if (immediate) {
+    rows.push(`<div class="finance-line"><span>יתרה לפני האירוע</span><span>${money(balance.before)}</span></div>`);
+  }
+  const nowTone = immediate ? (balance.now < balance.before ? "expense-amount" : "income-amount") : "";
+  rows.push(
+    `<div class="finance-line"><span>${immediate ? "<b>יתרה עכשיו</b>" : "יתרה עכשיו"}</span><span class="${nowTone}">${immediate ? `<b>${money(balance.now)}</b>` : money(balance.now)}</span></div>`
+  );
+  if (deferred) {
+    const tone =
+      balance.atSeasonEnd > balance.now ? "income-amount" : balance.atSeasonEnd < balance.now ? "expense-amount" : "";
+    rows.push(
+      `<div class="finance-line"><span><b>יתרה בסוף העונה, אחרי שהסכום יחול</b></span><span class="${tone}"><b>${money(balance.atSeasonEnd)}</b></span></div>`
+    );
+  }
+  const note = deferred
+    ? `<p class="muted" style="margin:8px 0 0">הכסף הזה לא זז עכשיו - הוא נכנס או יורד מהיתרה רק בסוף העונה. שכר, פרסים והעברות עד אז משנים את היתרה בנפרד.</p>`
+    : "";
+  return `<div class="card-flat" style="width:100%;margin-top:10px">${rows.join("")}${note}</div>`;
+}
+
 export function renderEventOutcome({ outcome }) {
   const ro = outcome.randomOutcome;
   const isEn = getNameLang() === "en";
@@ -903,6 +935,8 @@ export function renderEventOutcome({ outcome }) {
           ${ro && (ro.subNotes || []).length ? ro.subNotes.map((n) => `<div class="event-line result">${escapeHtml(n)}</div>`).join("") : ""}
           ${!(outcome.notes || []).length && !ro ? `<div class="event-line result">ללא השפעה</div>` : ""}
         </div>
+
+        ${eventBalanceHtml(outcome.balance)}
 
         <button class="btn" style="width:100%;margin-top:10px" data-action="continue-event-outcome">המשך</button>
       </div>
